@@ -34,6 +34,8 @@ function download(name, content, type) {
 }
 const tn = (p, v) => { const k = p + '_' + v; const r = t(k); return r === k ? v : r; };
 const dateCell = d => d ? `${esc(d)} <small class="day">${esc(dayName(d))}</small>` : '—';
+const avatarUrl = p => (p && p.avatar_path) ? API.avatarUrl(p.avatar_path) : '';
+const avA = (p, cls) => { const u = avatarUrl(p); return `<div class="${cls}${u ? ' has-img' : ''}"${u ? ` style="--img:url('${esc(u)}')"` : ''}>${esc(initials(p && p.full_name))}</div>`; };
 const initials = n => (String(n || '?').trim()[0] || '?').toUpperCase();
 const fmtDT = s => { try { return new Date(s).toLocaleString(state.lang === 'so' ? 'en-GB' : undefined, { dateStyle: 'medium', timeStyle: 'short' }); } catch (e) { return s || ''; } };
 
@@ -91,6 +93,7 @@ function applyPermissions() {
   $('capitalFormPanel').hidden = !can('capital', 'edit'); $('capMoveFormPanel').hidden = !can('capital', 'add');
   $('reportPdfBtn').hidden = !can('data', 'view');
   $('avatarInit').textContent = initials(state.profile?.full_name);
+  const au = avatarUrl(state.profile), ab = $('avatarBtn'); ab.classList.toggle('has-img', !!au); if (au) ab.style.setProperty('--img', `url('${au}')`); else ab.style.removeProperty('--img');
 }
 
 /* =============== rendering =============== */
@@ -538,12 +541,15 @@ const roleLabel = r => tn('role', r);
 function tabProfile(b) {
   const p = state.profile;
   b.innerHTML = `<div class="settings-grid">
-  <section class="panel profile-panel"><div class="profile-hero"><div class="avatar-lg">${esc(initials(p.full_name))}</div><div><h2>${esc(p.full_name)}</h2><p>${esc(p.email)}</p><span class="pill role-${esc(p.role)}">${esc(roleLabel(p.role))}</span></div></div>
+  <section class="panel profile-panel"><div class="profile-hero"><div class="avatar-edit"><button type="button" id="avatarEdit" class="avatar-edit-btn" aria-label="${esc(t('changePhoto'))}">${avA(p,'avatar-lg')}<span class="cam"><i class="ph-bold ph-camera"></i></span></button><input type="file" id="avatarFile" accept="image/*" hidden></div><div><h2>${esc(p.full_name)}</h2><p>${esc(p.email)}</p><span class="pill role-${esc(p.role)}">${esc(roleLabel(p.role))}</span>${p.avatar_path ? `<button type="button" class="text-btn rm-photo" id="avatarRemove">${esc(t('removePhoto'))}</button>` : ''}</div></div>
     <form id="pfForm" class="dialog-form" novalidate>${fld(t('fullName'), `<input id="pfName" maxlength="60" value="${esc(p.full_name)}" required>`)}${fld(t('email'), `<input value="${esc(p.email)}" readonly>`)}${fld(t('phone'), `<input id="pfPhone" type="tel" maxlength="30" value="${esc(p.phone || '')}">`)}<div id="pfMsg" class="form-message error" role="alert"></div><button class="primary" type="submit"><i class="ph-bold ph-floppy-disk"></i><span>${esc(t('saveProfile'))}</span></button></form></section>
   <section class="panel"><h2>${esc(t('preferences'))}</h2>
     <div class="setting-row"><div><b>${esc(t('language'))}</b><small>English / Soomaali</small></div><select id="pfLang"><option value="en"${state.lang === 'en' ? ' selected' : ''}>English</option><option value="so"${state.lang === 'so' ? ' selected' : ''}>Soomaali</option></select></div>
     <div class="setting-row"><div><b>${esc(t('darkMode'))}</b><small>${esc(t('darkModeText'))}</small></div><label class="switch"><input id="pfDark" type="checkbox"${state.dark ? ' checked' : ''}><span></span></label></div>
     <div class="setting-row"><div><b>${esc(t('memberSince'))}</b><small>${esc(fmtDT(p.created_at))}</small></div></div></section></div>`;
+  $('avatarEdit').onclick = () => $('avatarFile').click();
+  $('avatarFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) openCropper(f); };
+  const rm = $('avatarRemove'); if (rm) rm.onclick = removePhoto;
   $('pfLang').onchange = e => changeLang(e.target.value); $('pfDark').onchange = e => setDark(e.target.checked);
   $('pfForm').onsubmit = async e => {
     e.preventDefault(); const name = $('pfName').value.trim(); if (name.length < 2) { $('pfMsg').textContent = t('nameRequired'); return; } $('pfMsg').textContent = '';
@@ -594,7 +600,7 @@ function tabAccess(b) {
   const p = state.profile;
   b.innerHTML = `<div class="settings-grid one"><section class="panel"><div class="panel-head"><div><h2>${esc(t('myAccess'))}</h2><p>${esc(t('myAccessText'))}</p></div><span class="pill role-${esc(p.role)}">${esc(roleLabel(p.role))}</span></div>${matrixHTML(p.role === 'admin' ? PRESETS.admin : (p.permissions || {}), false)}</section>
   ${isAdmin() ? `<section class="panel"><div class="panel-head"><div><h2>${esc(t('userAccess'))}</h2><p>${esc(t('userAccessText'))}</p></div></div><div id="accessList" class="user-list"><div class="skeleton"></div><div class="skeleton"></div></div></section>` : ''}</div>`;
-  if (isAdmin()) loadUsers().then(us => { const el = $('accessList'); if (!el) return; el.innerHTML = us.map(u => `<div class="user-row"><div class="avatar">${esc(initials(u.full_name))}</div><div class="u-main"><b>${esc(u.full_name || u.email)}</b><small>${esc(u.email)}</small><div class="chips">${chips(u.permissions || {}, u.role)}</div></div><span class="pill role-${esc(u.role)}">${esc(roleLabel(u.role))}</span><button class="icon-sm" data-uact="access" data-id="${esc(u.id)}" aria-label="${esc(t('editAccess'))}"><i class="ph-bold ph-sliders-horizontal"></i></button></div>`).join(''); UI.stagger(el, '.user-row'); }).catch(e => UI.toast(API.explain(e), 'err'));
+  if (isAdmin()) loadUsers().then(us => { const el = $('accessList'); if (!el) return; el.innerHTML = us.map(u => `<div class="user-row">${avA(u,'avatar')}<div class="u-main"><b>${esc(u.full_name || u.email)}</b><small>${esc(u.email)}</small><div class="chips">${chips(u.permissions || {}, u.role)}</div></div><span class="pill role-${esc(u.role)}">${esc(roleLabel(u.role))}</span><button class="icon-sm" data-uact="access" data-id="${esc(u.id)}" aria-label="${esc(t('editAccess'))}"><i class="ph-bold ph-sliders-horizontal"></i></button></div>`).join(''); UI.stagger(el, '.user-row'); }).catch(e => UI.toast(API.explain(e), 'err'));
 }
 let usersCache = [];
 const loadUsers = async () => (usersCache = await API.listProfiles());
@@ -608,7 +614,7 @@ function tabManagement(b) {
 async function drawUsers() {
   try {
     const us = await loadUsers(), el = $('userList'); if (!el) return; const me = state.profile.id;
-    el.innerHTML = us.map(u => `<div class="user-row${u.active ? '' : ' off'}"><div class="avatar">${esc(initials(u.full_name))}</div><div class="u-main"><b>${esc(u.full_name || u.email)}${u.id === me ? ` <em class="you">${esc(t('you'))}</em>` : ''}</b><small>${esc(u.email)}${u.phone ? ' · ' + esc(u.phone) : ''}</small><small>${esc(t('created'))}: ${esc(fmtDT(u.created_at))}</small></div><span class="pill role-${esc(u.role)}">${esc(roleLabel(u.role))}</span>
+    el.innerHTML = us.map(u => `<div class="user-row${u.active ? '' : ' off'}">${avA(u,'avatar')}<div class="u-main"><b>${esc(u.full_name || u.email)}${u.id === me ? ` <em class="you">${esc(t('you'))}</em>` : ''}</b><small>${esc(u.email)}${u.phone ? ' · ' + esc(u.phone) : ''}</small><small>${esc(t('created'))}: ${esc(fmtDT(u.created_at))}</small></div><span class="pill role-${esc(u.role)}">${esc(roleLabel(u.role))}</span>
       <label class="switch" title="${esc(t('active'))}"><input type="checkbox" data-uact="active" data-id="${esc(u.id)}"${u.active ? ' checked' : ''}${u.id === me ? ' disabled' : ''}><span></span></label>
       <div class="row-actions"><button class="icon-sm" data-uact="access" data-id="${esc(u.id)}" aria-label="${esc(t('editAccess'))}"><i class="ph-bold ph-sliders-horizontal"></i></button><button class="icon-sm" data-uact="pw" data-id="${esc(u.id)}" aria-label="${esc(t('resetPassword'))}"><i class="ph-bold ph-key"></i></button><button class="icon-sm" data-uact="pin" data-id="${esc(u.id)}" aria-label="${esc(t('resetPin'))}"><i class="ph-bold ph-password"></i></button>${u.id === me ? '' : `<button class="icon-sm del" data-uact="del" data-id="${esc(u.id)}" aria-label="${esc(t('delete'))}"><i class="ph-bold ph-trash"></i></button>`}</div></div>`).join('');
     UI.stagger(el, '.user-row');
@@ -639,7 +645,7 @@ function openUserForm(u) {
   const creating = !u, me = u && u.id === state.profile.id, perms0 = u ? (u.role === 'admin' ? PRESETS.admin : (u.permissions || {})) : PRESETS.viewer;
   const presetSel = `<select id="uPreset">${['admin', 'manager', 'accountant', 'viewer', 'custom'].map(k => `<option value="${k}"${k === (u ? u.role : 'viewer') ? ' selected' : ''}>${esc(roleLabel(k))}</option>`).join('')}</select>`;
   const pwField = `${fld(t('password'), `<span class="field-wrap"><input id="uPass" type="text" autocomplete="off" value="${esc(UI.genPassword())}"><button type="button" class="eye gen" tabindex="-1" title="${esc(t('generate'))}"><i class="ph-bold ph-arrows-clockwise"></i></button></span>`)}${UI.pwMeterHTML()}`;
-  const html = `<form class="dialog-form" novalidate>${creating ? `<div class="grid2">${fld(t('fullName'), '<input id="uName" maxlength="60" autocomplete="off">')}${fld(t('phone'), '<input id="uPhone" type="tel" maxlength="30" autocomplete="off">')}</div>${fld(t('email'), '<input id="uEmail" type="email" autocomplete="off" maxlength="120">')}${pwField}` : `<div class="user-head"><div class="avatar">${esc(initials(u.full_name))}</div><div><b>${esc(u.full_name)}</b><small>${esc(u.email)}</small></div></div>`}
+  const html = `<form class="dialog-form" novalidate>${creating ? `<div class="grid2">${fld(t('fullName'), '<input id="uName" maxlength="60" autocomplete="off">')}${fld(t('phone'), '<input id="uPhone" type="tel" maxlength="30" autocomplete="off">')}</div>${fld(t('email'), '<input id="uEmail" type="email" autocomplete="off" maxlength="120">')}${pwField}` : `<div class="user-head">${avA(u,'avatar')}<div><b>${esc(u.full_name)}</b><small>${esc(u.email)}</small></div></div>`}
   ${fld(t('role'), presetSel)}<div class="hint">${esc(t('roleHint'))}</div><div id="uMatrix">${matrixHTML(perms0, true)}</div><div class="form-message error" data-msg role="alert"></div></form>`;
   const h = UI.modal({
     title: creating ? t('addUser') : t('editAccess'), sub: creating ? t('addUserText') : u.full_name, icon: creating ? 'user-plus' : 'sliders-horizontal', size: 'lg', html,
@@ -704,7 +710,7 @@ function tabData(b) {
   const im = $('importJson'); if (im) im.onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importJSONFile(f); };
 }
 function tabLogout(b) {
-  b.innerHTML = `<div class="settings-grid one"><section class="panel danger-panel logout-panel"><div class="logout-art"><i class="ph-bold ph-sign-out"></i></div><h2>${esc(t('logout'))}</h2><p>${esc(t('logoutText'))}</p><div class="logout-who"><div class="avatar">${esc(initials(state.profile.full_name))}</div><div><b>${esc(state.profile.full_name)}</b><small>${esc(state.profile.email)}</small></div></div><button class="danger-solid wide-btn" id="logoutBtn" type="button"><i class="ph-bold ph-sign-out"></i><span>${esc(t('logout'))}</span></button></section></div>`;
+  b.innerHTML = `<div class="settings-grid one"><section class="panel danger-panel logout-panel"><div class="logout-art"><i class="ph-bold ph-sign-out"></i></div><h2>${esc(t('logout'))}</h2><p>${esc(t('logoutText'))}</p><div class="logout-who">${avA(state.profile,'avatar')}<div><b>${esc(state.profile.full_name)}</b><small>${esc(state.profile.email)}</small></div></div><button class="danger-solid wide-btn" id="logoutBtn" type="button"><i class="ph-bold ph-sign-out"></i><span>${esc(t('logout'))}</span></button></section></div>`;
   $('logoutBtn').onclick = doLogout;
 }
 async function doLogout() {
@@ -768,7 +774,7 @@ function viewDisabled() {
 }
 function viewPin(mode) {
   const p = state.profile, create = mode === 'create';
-  showAuth(`<div class="auth-card pop pin-card center"><div class="avatar-lg">${esc(initials(p.full_name))}</div><h1>${esc(t(create ? 'pinCreateTitle' : 'pinVerifyTitle'))}</h1><p class="auth-sub">${esc(t(create ? 'pinCreateText' : 'pinVerifyText', { name: p.full_name }))}</p><div id="pinRoot"></div><button class="text-btn" id="switchAcct" type="button">${esc(t('useAnother'))}</button></div>`, () => viewPin(mode));
+  showAuth(`<div class="auth-card pop pin-card center">${avA(p,'avatar-lg')}<h1>${esc(t(create ? 'pinCreateTitle' : 'pinVerifyTitle'))}</h1><p class="auth-sub">${esc(t(create ? 'pinCreateText' : 'pinVerifyText', { name: p.full_name }))}</p><div id="pinRoot"></div><button class="text-btn" id="switchAcct" type="button">${esc(t('useAnother'))}</button></div>`, () => viewPin(mode));
   UI.pinFlow($('pinRoot'), {
     steps: create ? ['new', 'confirm'] : ['cur'], submit: v => create ? API.setPin(v.new) : API.verifyPin(v.cur),
     onDone: () => { sessionStorage.setItem('pinOK', p.id); enterApp(); }
@@ -846,3 +852,52 @@ async function boot() {
   catch (e) { console.error(e); await viewLogin(); }
 }
 window.addEventListener('DOMContentLoaded', () => setTimeout(boot, 350));
+
+/* =============== profile photo: pick, crop (drag + zoom + rotate), upload =============== */
+async function afterPhotoChange(okMsg) { state.profile = await API.profile(state.profile.id); applyPermissions(); if (currentPage === 'settings') renderSettings(); UI.toast(okMsg); }
+async function removePhoto() {
+  if (!await UI.confirm({ title: t('removePhoto'), message: t('removePhotoQ'), icon: 'trash', tone: 'danger', confirmText: t('delete') })) return;
+  const old = state.profile.avatar_path;
+  const ok = await act({ title: 'pinProfile', reload: false, run: async () => { await API.setAvatar(null); await API.removeAvatarFile(old); } });
+  if (ok) await afterPhotoChange(t('photoRemoved'));
+}
+function openCropper(file) {
+  if (!/^image\//.test(file.type) || file.size > 15 * 1024 * 1024) { UI.toast(t('imgBad'), 'err'); return; }
+  const url = URL.createObjectURL(file), img = new Image();
+  img.onerror = () => { URL.revokeObjectURL(url); UI.toast(t('imgBad'), 'err'); };
+  img.onload = () => {
+    const S = 280; let z = 1, ox = 0, oy = 0, rot = 0;
+    const html = `<div class="crop-stage" id="cropStage"><canvas id="cropCv" width="${S}" height="${S}"></canvas><div class="crop-ring"></div></div>
+      <div class="crop-ctl"><i class="ph-bold ph-image"></i><input id="cropZoom" type="range" min="1" max="4" step="0.01" value="1" aria-label="${esc(t('zoom'))}"><i class="ph-bold ph-image" style="font-size:24px"></i><button type="button" class="icon-sm" id="cropRot" aria-label="${esc(t('rotate'))}"><i class="ph-bold ph-arrow-clockwise"></i></button></div><p class="hint center-t">${esc(t('cropHint'))}</p>`;
+    const h = UI.modal({
+      title: t('cropTitle'), sub: t('cropText'), icon: 'crop', size: 'sm', html, onClose: () => URL.revokeObjectURL(url),
+      actions: [{ label: t('cancel'), kind: 'outline' }, {
+        label: t('usePhoto'), icon: 'check', keepOpen: true, onClick: async () => {
+          const out = document.createElement('canvas'); out.width = out.height = 400; paint(out.getContext('2d'), 400 / S);
+          const blob = await new Promise(r => out.toBlob(r, 'image/jpeg', 0.88)); if (!blob) { UI.toast(t('imgBad'), 'err'); return false; }
+          const old = state.profile.avatar_path;
+          const ok = await act({ title: 'pinProfile', reload: false, run: async () => { const path = await API.uploadAvatar(state.profile.id, blob); try { await API.setAvatar(path); } catch (e) { await API.removeAvatarFile(path); throw e; } await API.removeAvatarFile(old); } });
+          if (ok) { h.close(true); await afterPhotoChange(t('photoSaved')); } return false;
+        }
+      }]
+    });
+    const cv = h.body.querySelector('#cropCv'), ctx = cv.getContext('2d'), stage = h.body.querySelector('#cropStage');
+    const dims = () => { const w = rot % 2 ? img.naturalHeight : img.naturalWidth, hh = rot % 2 ? img.naturalWidth : img.naturalHeight, base = Math.max(S / w, S / hh); return { w, h: hh, base }; };
+    const clamp = () => { const d = dims(), hx = Math.max(0, (d.w * d.base * z - S) / 2), hy = Math.max(0, (d.h * d.base * z - S) / 2); ox = Math.min(hx, Math.max(-hx, ox)); oy = Math.min(hy, Math.max(-hy, oy)); };
+    function paint(c, k) {
+      const d = dims(); c.fillStyle = '#fff'; c.fillRect(0, 0, S * k, S * k); c.save();
+      c.translate((S / 2 + ox) * k, (S / 2 + oy) * k); c.rotate(rot * Math.PI / 2); const sc = d.base * z * k; c.scale(sc, sc);
+      c.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2); c.restore();
+    }
+    const draw = () => { clamp(); ctx.clearRect(0, 0, S, S); paint(ctx, 1); };
+    let drag = null;
+    stage.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, ox, oy }; stage.setPointerCapture(e.pointerId); stage.classList.add('grab'); });
+    stage.addEventListener('pointermove', e => { if (!drag) return; ox = drag.ox + (e.clientX - drag.x); oy = drag.oy + (e.clientY - drag.y); draw(); });
+    const end = () => { drag = null; stage.classList.remove('grab'); }; stage.addEventListener('pointerup', end); stage.addEventListener('pointercancel', end);
+    stage.addEventListener('wheel', e => { e.preventDefault(); z = Math.min(4, Math.max(1, z - e.deltaY * 0.002)); h.body.querySelector('#cropZoom').value = z; draw(); }, { passive: false });
+    h.body.querySelector('#cropZoom').addEventListener('input', e => { z = +e.target.value; draw(); });
+    h.body.querySelector('#cropRot').addEventListener('click', () => { rot = (rot + 1) % 4; ox = oy = 0; draw(); });
+    draw();
+  };
+  img.src = url;
+}

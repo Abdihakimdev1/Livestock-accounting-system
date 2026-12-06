@@ -102,3 +102,13 @@ API.listProfiles = async () => must(await sb.from('profiles').select('*').order(
 API.updateProfile = async (id, patch) => must(await sb.from('profiles').update(patch).eq('id', id));
 API.resetPin = async id => must(await sb.rpc('admin_reset_pin', { p_user: id }));
 API.audit = async (limit = 40, offset = 0) => must(await sb.from('audit_log').select('*').order('created_at', { ascending: false }).range(offset, offset + limit - 1));
+
+/* ----- profile photo (Supabase Storage bucket "avatars", folder = user id) ----- */
+API.avatarUrl = path => path ? sb.storage.from('avatars').getPublicUrl(path).data.publicUrl : '';
+API.uploadAvatar = async (uid, blob) => {
+  const path = `${uid}/${Date.now()}.jpg`;
+  const r = await sb.storage.from('avatars').upload(path, blob, { contentType: 'image/jpeg', upsert: false });
+  if (r.error) throw r.error; return path;
+};
+API.setAvatar = async path => must(await sb.rpc('set_my_avatar', { p_path: path }));
+API.removeAvatarFile = async path => { if (path) try { await sb.storage.from('avatars').remove([path]); } catch (e) { } };

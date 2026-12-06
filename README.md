@@ -1,4 +1,4 @@
-# Livestock Accounting System v3
+# Livestock Accounting System v3.2
 
 Full livestock accounting web app (English / Somali) on **Supabase**.
 
@@ -12,6 +12,7 @@ Full livestock accounting web app (English / Somali) on **Supabase**.
 - Animals default to **Male**. IDs are per type (SH-001, GT-001, CT-001, CM-001).
 - Complete English/Somali UI (incl. PDF), modern loading screen, animated popups, toasts, motion graphics, dark mode.
 - App icons moved to `assets/icons/`.
+- **Profile photo**: pick an image, crop (drag, zoom, rotate), saved in Supabase Storage (`avatars`) and shown across the app.
 
 ## First run
 1. Open `index.html` (or host the folder on any static host / `npx serve`).

@@ -450,7 +450,19 @@ const I18N = {
  "logoutQText": "You will need to sign in again.",
  "signingOut": "Signing out…",
  "signedOut": "Signed out",
- "loadFailed": "Could not load data"
+ "loadFailed": "Could not load data",
+ "changePhoto": "Change photo",
+ "removePhoto": "Remove photo",
+ "removePhotoQ": "Your profile photo will be deleted.",
+ "cropTitle": "Crop your photo",
+ "cropText": "Move and zoom the photo inside the circle.",
+ "cropHint": "Drag to move · slider or mouse wheel to zoom",
+ "zoom": "Zoom",
+ "rotate": "Rotate",
+ "usePhoto": "Use photo",
+ "photoSaved": "Profile photo saved",
+ "photoRemoved": "Profile photo removed",
+ "imgBad": "Choose a valid image (max 15 MB)."
 },
   so: {
  "appName": "Xisaabaadka Xoolaha",
@@ -902,7 +914,19 @@ const I18N = {
  "logoutQText": "Waa inaad mar kale gashaa.",
  "signingOut": "Waa la ka baxayaa…",
  "signedOut": "Waad ka baxday",
- "loadFailed": "Xogta lama soo rari karin"
+ "loadFailed": "Xogta lama soo rari karin",
+ "changePhoto": "Beddel sawirka",
+ "removePhoto": "Ka saar sawirka",
+ "removePhotoQ": "Sawirka profile-kaaga waa la tirtirayaa.",
+ "cropTitle": "Gooy sawirkaaga",
+ "cropText": "Dhaqaaji oo weynee sawirka gudaha goobada.",
+ "cropHint": "Jiid si aad u dhaqaajiso · slider ama wheel si aad u weyneyso",
+ "zoom": "Weynee",
+ "rotate": "Rog",
+ "usePhoto": "Isticmaal sawirka",
+ "photoSaved": "Sawirka profile waa la kaydiyay",
+ "photoRemoved": "Sawirka profile waa la tirtiray",
+ "imgBad": "Dooro sawir sax ah (ugu badan 15 MB)."
 }
 };
 let LANG = 'en';
