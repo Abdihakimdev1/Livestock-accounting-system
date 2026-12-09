@@ -17,6 +17,7 @@ API.explain = err => {
   if (/weak_password/.test(m)) return t('pwRules');
   if (/invalid_email/.test(m)) return t('errEmail');
   if (/create_failed|already.*registered|already been registered/i.test(m + (err && err.detail || ''))) return t('errUserExists');
+  if (/admin_clear_audit|PGRST202/.test(m + (code || ''))) return t('errClearAudit');
   if (/forbidden/.test(m)) return t('errPermission');
   if (/Email not confirmed/i.test(m)) return t('errNotConfirmed');
   if (/rate limit|too many/i.test(m)) return t('errRate');
@@ -91,6 +92,23 @@ API.deleteTx = async id => must(await sb.from('livestock_transactions').delete()
 API.insertValuation = async v => must(await sb.from('livestock_valuations').insert(v));
 API.insertCapital = async c => must(await sb.from('capital_transactions').insert({ transaction_type: c.type, amount: c.amount, transaction_date: c.date, notes: c.note || null }));
 API.deleteCapital = async id => must(await sb.from('capital_transactions').delete().eq('id', id));
+/* bulk delete: returns how many rows were really removed (RLS silently skips rows the user may not delete) */
+API.deleteMany = async (table, ids) => {
+  let n = 0;
+  for (let i = 0; i < ids.length; i += 100) { const r = await sb.from(table).delete().in('id', ids.slice(i, i + 100)).select('id'); if (r.error) throw r.error; n += r.data.length; }
+  return n;
+};
+/* reset data: each key wipes one group of records (users are never touched) */
+API.resetGroup = async key => {
+  switch (key) {
+    case 'animals': return must(await sb.from('livestock').delete().not('id', 'is', null)); // cascades to their activity + valuations
+    case 'tx': return must(await sb.from('livestock_transactions').delete().neq('transaction_type', 'EXPENSE'));
+    case 'expenses': return must(await sb.from('livestock_transactions').delete().eq('transaction_type', 'EXPENSE'));
+    case 'capital': return must(await sb.from('capital_transactions').delete().not('id', 'is', null));
+    case 'settings': return must(await sb.from('app_settings').update({ currency: 'ETB', opening_capital: 0 }).eq('id', 1));
+    case 'audit': return must(await sb.rpc('admin_clear_audit'));
+  }
+};
 API.saveSettings = async s => must(await sb.from('app_settings').update({ currency: s.currency, opening_capital: s.openingCapital }).eq('id', 1));
 API.wipeData = async () => {
   must(await sb.from('livestock_transactions').delete().not('id', 'is', null));
@@ -101,7 +119,7 @@ API.wipeData = async () => {
 API.listProfiles = async () => must(await sb.from('profiles').select('*').order('created_at', { ascending: true }));
 API.updateProfile = async (id, patch) => must(await sb.from('profiles').update(patch).eq('id', id));
 API.resetPin = async id => must(await sb.rpc('admin_reset_pin', { p_user: id }));
-API.audit = async (limit = 40, offset = 0) => must(await sb.from('audit_log').select('*').order('created_at', { ascending: false }).range(offset, offset + limit - 1));
+API.audit = async (limit = 40, offset = 0, action = '') => { let q = sb.from('audit_log').select('*').order('created_at', { ascending: false }); if (action) q = q.eq('action', action); return must(await q.range(offset, offset + limit - 1)); };
 
 /* ----- profile photo (Supabase Storage bucket "avatars", folder = user id) ----- */
 API.avatarUrl = path => path ? sb.storage.from('avatars').getPublicUrl(path).data.publicUrl : '';

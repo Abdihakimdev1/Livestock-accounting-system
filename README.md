@@ -1,6 +1,14 @@
-# Livestock Accounting System v3.2
+# Livestock Accounting System v3.3
 
 Full livestock accounting web app (English / Somali) on **Supabase**.
+
+## What is new in v3.3
+- **Desktop sidebar**: on screens wider than 1000 px the bottom tab bar becomes a fixed left sidebar (phones/tablets keep the floating tab bar).
+- **Selection delete**: Animals, Activity, Expenses and Capital tables have tick-boxes + select-all and a floating *Delete selected* bar (confirm + PIN, respects each user's Delete permission).
+- **Management → Users**: search, role filter, counters, select users and *Enable / Disable / Delete* in bulk, new *Edit user* (name, phone).
+- **Management → Reset data**: tick what to erase (animals, activity, expenses, capital, opening capital, activity log), type `RESET`, enter PIN. Users are never touched.
+- **Management → Activity log**: filter by action and *Clear log*.
+- **Database**: run `supabase/migrations_v3_3_management.sql` once (adds `admin_clear_audit()`; already appended to `supabase/schema.sql`).
 
 ## What is new in v3
 - **Real backend**: Supabase PostgreSQL (`supabase/schema.sql`), Auth, Row Level Security and an Edge Function (`admin-users`).

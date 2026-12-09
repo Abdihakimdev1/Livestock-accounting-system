@@ -80,7 +80,7 @@ function go(p) {
   currentPage = p;
   document.querySelectorAll('.nav-item').forEach(x => x.classList.toggle('active', x.dataset.page === p));
   document.querySelectorAll('.page').forEach(x => x.classList.toggle('active', x.id === p));
-  setTitle(); window.scrollTo({ top: 0, behavior: 'smooth' });
+  setTitle(); window.scrollTo({ top: 0, behavior: 'smooth' }); updateBulk();
   if (p === 'settings') renderSettings();
   const pg = $(p); if (pg) UI.stagger(pg, ':scope > .cards > *, :scope > .panel, :scope > .hero, :scope > .dashboard-grid > *, :scope > .section-grid > *, :scope > .expense-cards > *');
 }
@@ -101,6 +101,41 @@ const actionBtns = (kind, id, canEdit, canDel) => (canEdit || canDel) ? `<span c
 const empty = (cols, msg, icon = 'tray') => `<tr class="empty-row"><td colspan="${cols}"><div class="empty"><i class="ph-bold ph-${icon}"></i><span>${esc(msg)}</span></div></td></tr>`;
 const fm = v => money(v);
 
+/* =============== row selection + bulk delete =============== */
+const SEL = { animal: new Set(), tx: new Set(), expense: new Set(), cap: new Set() };
+const SELCFG = {
+  animal: { table: 'livestock', body: 'animalsTable', can: () => can('animals', 'delete') },
+  tx: { table: 'livestock_transactions', body: 'transactionsTable', can: () => can('transactions', 'delete') },
+  expense: { table: 'livestock_transactions', body: 'expensesTable', can: () => can('expenses', 'delete') },
+  cap: { table: 'capital_transactions', body: 'capTable', can: () => can('capital', 'delete') }
+};
+const PAGE_KIND = { animals: 'animal', transactions: 'tx', expenses: 'expense', capital: 'cap' };
+const selTd = (kind, id, cd) => cd ? `<td class="sel-col"><label class="sel-box"><input type="checkbox" data-sel="${kind}" value="${esc(id)}" aria-label="${esc(t('selectRow'))}"${SEL[kind].has(id) ? ' checked' : ''}><span><i class="ph-bold ph-check"></i></span></label></td>` : '';
+function syncSel() {
+  for (const [k, c] of Object.entries(SELCFG)) {
+    const boxes = [...$(c.body).querySelectorAll('input[data-sel]')], vis = new Set(boxes.map(b => b.value));
+    SEL[k].forEach(id => { if (!vis.has(id)) SEL[k].delete(id); });           // only rows that are on screen stay selected
+    boxes.forEach(b => { b.checked = SEL[k].has(b.value); b.closest('tr').classList.toggle('is-sel', b.checked); });
+    const all = document.querySelector(`[data-selall="${k}"]`);
+    if (all) { all.closest('th').hidden = !c.can(); const n = boxes.filter(b => b.checked).length; all.checked = boxes.length > 0 && n === boxes.length; all.indeterminate = n > 0 && n < boxes.length; }
+  }
+  updateBulk();
+}
+function updateBulk() {
+  const k = PAGE_KIND[currentPage], n = k ? SEL[k].size : 0, bar = $('bulkBar');
+  bar.hidden = !n; if (!n) return;
+  $('bulkCount').textContent = t('selected', { n }); $('bulkClear').textContent = t('clearSel'); $('bulkDelete').querySelector('span').textContent = t('deleteSelected');
+}
+async function bulkDelete(kind) {
+  const c = SELCFG[kind], ids = [...SEL[kind]]; if (!ids.length || !c.can()) return;
+  const msg = kind === 'animal' ? t('bulkDeleteAnimalsText', { n: ids.length, r: state.transactions.filter(x => SEL.animal.has(x.animalId)).length }) : t('bulkDeleteText', { n: ids.length });
+  if (!await UI.confirm({ tone: 'danger', icon: 'trash', title: t('bulkDeleteQ', { n: ids.length }), message: msg, confirmText: t('delete') })) return;
+  let done = 0;
+  const ok = await act({ title: 'pinDelete', message: 'pinDeleteText', run: async () => { done = await API.deleteMany(c.table, ids); } });
+  if (ok) { SEL[kind].clear(); const all = done === ids.length; UI.toast(all ? t('bulkDeletedOk', { n: done }) : t('bulkPartial', { n: done, m: ids.length }), all ? 'ok' : 'warn', 4000); }
+  syncSel();
+}
+
 function render() {
   if (!state.profile) return;
   const x = totals(), ctx = (id, v, f = fm) => UI.countTo($(id), v, f);
@@ -112,7 +147,7 @@ function render() {
   $('movePurchased').textContent = moveCount('PURCHASE'); $('moveBorn').textContent = moveCount('BIRTH'); $('moveSold').textContent = moveCount('SALE'); $('moveDied').textContent = moveCount('DEATH'); $('moveCurrent').textContent = x.qty;
   $('capCash').textContent = money(x.cash); $('capValue').textContent = money(x.value); $('capEquity').textContent = money(x.currentCapital); $('capLoans').textContent = money(x.loans);
   renderBars(x); renderHerd(); renderAnimals(); renderTx(); renderExpenses(); renderCapital(); renderPlaces(); renderFilters(); renderRecent();
-  syncCapitalForm();
+  syncCapitalForm(); syncSel();
 }
 function renderBars(x) {
   const max = Math.max(x.sales, x.expenses, x.value, x.purchases, 1);
@@ -131,14 +166,14 @@ function renderAnimals() {
   const q = ($('animalSearch').value || '').trim().toUpperCase(), pl = $('placeFilter').value, st = $('statusFilter').value;
   const list = state.animals.filter(a => (!q || a.code.toUpperCase().includes(q)) && (!pl || a.place === pl) && (!st || a.status === st));
   const ce = can('animals', 'edit'), cd = can('animals', 'delete');
-  $('animalsTable').innerHTML = list.map(a => `<tr data-id="${esc(a.id)}"><td><strong>${esc(a.code)}</strong></td><td>${esc(tn('type', a.type))}</td><td>${esc(tn('gender', a.gender))}</td><td>${a.qty}</td><td>${esc(a.place) || '—'}</td><td>${dateCell(a.date)}</td><td>${money(a.purchasePrice)}</td><td>${money(a.currentValue)}</td><td><span class="pill ${esc(a.status)}">${esc(tn('status', a.status))}</span></td><td>${actionBtns('animal', a.id, ce, cd)}</td></tr>`).join('') || empty(10, q || pl || st ? t('noMatch') : t('noAnimals'), 'cow');
-  UI.stagger($('animalsTable'), 'tr');
+  $('animalsTable').innerHTML = list.map(a => `<tr data-id="${esc(a.id)}">${selTd('animal', a.id, cd)}<td><strong>${esc(a.code)}</strong></td><td>${esc(tn('type', a.type))}</td><td>${esc(tn('gender', a.gender))}</td><td>${a.qty}</td><td>${esc(a.place) || '—'}</td><td>${dateCell(a.date)}</td><td>${money(a.purchasePrice)}</td><td>${money(a.currentValue)}</td><td><span class="pill ${esc(a.status)}">${esc(tn('status', a.status))}</span></td><td>${actionBtns('animal', a.id, ce, cd)}</td></tr>`).join('') || empty(10 + (cd ? 1 : 0), q || pl || st ? t('noMatch') : t('noAnimals'), 'cow');
+  UI.stagger($('animalsTable'), 'tr'); syncSel();
 }
 function renderTx() {
   const f = $('txTypeFilter').value, ce = can('transactions', 'edit'), cd = can('transactions', 'delete');
   const list = state.transactions.filter(a => a.type !== 'EXPENSE' && (!f || a.type === f)).slice().reverse();
-  $('transactionsTable').innerHTML = list.map(a => `<tr><td>${dateCell(a.date)}</td><td><span class="pill t-${esc(a.type)}">${esc(tn('tx', a.type))}</span></td><td>${esc(a.ref || '-')}</td><td>${a.qty || 0}</td><td>${money(a.amount || 0)}</td><td>${esc(a.place) || '—'}</td><td>${esc(a.by) || '—'}</td><td class="wrap">${esc(a.note)}</td><td>${actionBtns('tx', a.id, ce, cd)}</td></tr>`).join('') || empty(9, t('noTx'), 'arrows-left-right');
-  UI.stagger($('transactionsTable'), 'tr');
+  $('transactionsTable').innerHTML = list.map(a => `<tr>${selTd('tx', a.id, cd)}<td>${dateCell(a.date)}</td><td><span class="pill t-${esc(a.type)}">${esc(tn('tx', a.type))}</span></td><td>${esc(a.ref || '-')}</td><td>${a.qty || 0}</td><td>${money(a.amount || 0)}</td><td>${esc(a.place) || '—'}</td><td>${esc(a.by) || '—'}</td><td class="wrap">${esc(a.note)}</td><td>${actionBtns('tx', a.id, ce, cd)}</td></tr>`).join('') || empty(9 + (cd ? 1 : 0), t('noTx'), 'arrows-left-right');
+  UI.stagger($('transactionsTable'), 'tr'); syncSel();
 }
 function renderExpenses() {
   const exp = state.transactions.filter(a => a.type === 'EXPENSE'), x = totals(), ce = can('expenses', 'edit'), cd = can('expenses', 'delete');
@@ -147,11 +182,11 @@ function renderExpenses() {
   $('expenseBreakdown').innerHTML = Object.entries(cats).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="metric-row"><span>${esc(tn('cat', k))}</span><b>${money(v)}</b></div><div class="mini-track"><i style="width:${v / max * 100}%"></i></div>`).join('') || `<div class="empty small"><i class="ph-bold ph-receipt"></i><span>${esc(t('noExpenses'))}</span></div>`;
   const cs = k => sum(exp.filter(a => a.category === k), a => a.amount);
   $('expensePageTotal').textContent = money(x.expenses); $('expenseTax').textContent = money(cs('TAX')); $('expenseFeed').textContent = money(cs('FEED')); $('expenseOther').textContent = money(sum(exp.filter(a => !['TAX', 'FEED'].includes(a.category)), a => a.amount));
-  $('expensesTable').innerHTML = exp.slice().reverse().map(a => `<tr><td>${dateCell(a.date)}</td><td>${esc(tn('cat', a.category))}</td><td>${money(a.amount)}</td><td>${esc(a.by) || '—'}</td><td class="wrap">${esc(a.note) || '—'}</td><td>${actionBtns('tx', a.id, ce, cd)}</td></tr>`).join('') || empty(6, t('noExpenses'), 'receipt');
+  $('expensesTable').innerHTML = exp.slice().reverse().map(a => `<tr>${selTd('expense', a.id, cd)}<td>${dateCell(a.date)}</td><td>${esc(tn('cat', a.category))}</td><td>${money(a.amount)}</td><td>${esc(a.by) || '—'}</td><td class="wrap">${esc(a.note) || '—'}</td><td>${actionBtns('tx', a.id, ce, cd)}</td></tr>`).join('') || empty(6 + (cd ? 1 : 0), t('noExpenses'), 'receipt');
 }
 function renderCapital() {
   const ce = can('capital', 'edit'), cd = can('capital', 'delete');
-  $('capTable').innerHTML = state.capital.slice().reverse().map(c => `<tr><td>${dateCell(c.date)}</td><td><span class="pill ${/OUT/.test(c.type) ? 'dead' : 'live'}">${esc(tn('cap', c.type))}</span></td><td>${money(c.amount)}</td><td>${esc(c.by) || '—'}</td><td class="wrap">${esc(c.note) || '—'}</td><td>${actionBtns('cap', c.id, false, cd)}</td></tr>`).join('') || empty(6, t('noCapital'), 'wallet');
+  $('capTable').innerHTML = state.capital.slice().reverse().map(c => `<tr>${selTd('cap', c.id, cd)}<td>${dateCell(c.date)}</td><td><span class="pill ${/OUT/.test(c.type) ? 'dead' : 'live'}">${esc(tn('cap', c.type))}</span></td><td>${money(c.amount)}</td><td>${esc(c.by) || '—'}</td><td class="wrap">${esc(c.note) || '—'}</td><td>${actionBtns('cap', c.id, false, cd)}</td></tr>`).join('') || empty(6 + (cd ? 1 : 0), t('noCapital'), 'wallet');
 }
 function renderPlaces() {
   const g = {}; state.animals.filter(a => a.status === 'live').forEach(a => { const k = a.place || '—'; (g[k] = g[k] || { q: 0, p: 0, v: 0 }); g[k].q += a.qty; g[k].p += a.qty * a.purchasePrice; g[k].v += a.qty * a.currentValue; });
@@ -604,21 +639,99 @@ function tabAccess(b) {
 }
 let usersCache = [];
 const loadUsers = async () => (usersCache = await API.listProfiles());
-let auditPage = 0;
+let auditPage = 0, auditFilter = '';
+const userSel = new Set(), userView = { q: '', role: '' };
+const RESET_ITEMS = ['animals', 'tx', 'expenses', 'capital', 'settings', 'audit'];
+const AUDIT_ACTIONS = ['INSERT', 'UPDATE', 'DELETE', 'CREATE_USER', 'DELETE_USER', 'RESET_PASSWORD', 'CLEAR_AUDIT'];
+const selBox = (attrs, label) => `<label class="sel-box"><input type="checkbox" ${attrs} aria-label="${esc(label)}"><span><i class="ph-bold ph-check"></i></span></label>`;
 function tabManagement(b) {
-  b.innerHTML = `<div class="settings-grid one"><section class="panel"><div class="panel-head"><div><h2>${esc(t('users'))}</h2><p>${esc(t('usersText'))}</p></div><button class="primary" id="addUserBtn" type="button"><i class="ph-bold ph-user-plus"></i><span>${esc(t('addUser'))}</span></button></div><div id="userList" class="user-list"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div></section>
-  <section class="panel"><div class="panel-head"><div><h2>${esc(t('auditLog'))}</h2><p>${esc(t('auditLogText'))}</p></div></div><div id="auditList" class="audit-list"><div class="skeleton"></div><div class="skeleton"></div></div><button class="outline wide-btn" id="auditMore" type="button" hidden>${esc(t('loadMore'))}</button></section></div>`;
+  userSel.clear(); userView.q = ''; userView.role = ''; auditFilter = '';
+  b.innerHTML = `<div class="settings-grid one">
+  <section class="panel"><div class="panel-head"><div><h2>${esc(t('users'))}</h2><p>${esc(t('usersText'))}</p></div><button class="primary" id="addUserBtn" type="button"><i class="ph-bold ph-user-plus"></i><span>${esc(t('addUser'))}</span></button></div>
+    <div id="userStats" class="mgmt-stats"></div>
+    <div class="user-tools">${selBox('id="userSelAll"', t('selectAll'))}<input id="userSearch" class="search" type="search" autocomplete="off" placeholder="${esc(t('searchUsers'))}"><select id="userRole" class="filter" aria-label="${esc(t('role'))}"><option value="">${esc(t('allRoles'))}</option>${['admin', 'manager', 'accountant', 'viewer', 'custom'].map(k => `<option value="${k}">${esc(roleLabel(k))}</option>`).join('')}</select></div>
+    <div id="userBulk" class="user-bulk" hidden><b id="userBulkCount"></b><button class="outline" type="button" data-ubulk="enable"><i class="ph-bold ph-check-circle"></i><span>${esc(t('enableSelected'))}</span></button><button class="outline" type="button" data-ubulk="disable"><i class="ph-bold ph-prohibit"></i><span>${esc(t('disableSelected'))}</span></button><button class="danger-solid" type="button" data-ubulk="delete"><i class="ph-bold ph-trash"></i><span>${esc(t('deleteSelected'))}</span></button></div>
+    <div id="userList" class="user-list"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div></section>
+  <section class="panel danger-panel"><div class="panel-head"><div><h2>${esc(t('resetData'))}</h2><p>${esc(t('resetDataText'))}</p></div></div>
+    <div class="reset-tools"><button class="text-btn" type="button" id="resetAll">${esc(t('resetAll'))}</button><button class="text-btn" type="button" id="resetNone">${esc(t('resetNone'))}</button></div>
+    <div class="reset-list">${RESET_ITEMS.map(k => `<label class="reset-item"><input type="checkbox" data-reset="${k}"><span>${esc(t('rs_' + k))}</span></label>`).join('')}</div>
+    <button class="danger-solid wide-btn" id="resetBtn" type="button"><i class="ph-bold ph-arrow-counter-clockwise"></i><span>${esc(t('resetBtn'))}</span></button></section>
+  <section class="panel"><div class="panel-head"><div><h2>${esc(t('auditLog'))}</h2><p>${esc(t('auditLogText'))}</p></div><div class="audit-tools"><select id="auditFilter" class="filter" aria-label="${esc(t('auditLog'))}"><option value="">${esc(t('auditAll'))}</option>${AUDIT_ACTIONS.map(k => `<option value="${k}">${esc(t('audit_' + k))}</option>`).join('')}</select><button class="outline" id="auditClear" type="button"><i class="ph-bold ph-broom"></i><span>${esc(t('clearAudit'))}</span></button></div></div><div id="auditList" class="audit-list"><div class="skeleton"></div><div class="skeleton"></div></div><button class="outline wide-btn" id="auditMore" type="button" hidden>${esc(t('loadMore'))}</button></section></div>`;
   $('addUserBtn').onclick = () => openUserForm(null);
+  $('userSearch').oninput = e => { userView.q = e.target.value; paintUsers(); };
+  $('userRole').onchange = e => { userView.role = e.target.value; paintUsers(); };
+  $('userSelAll').onchange = e => { const on = e.target.checked; visibleUsers().filter(u => u.id !== state.profile.id).forEach(u => userSel[on ? 'add' : 'delete'](u.id)); paintUsers(); };
+  $('userList').onchange = e => { const c = e.target.closest('input[data-usel]'); if (c) { userSel[c.checked ? 'add' : 'delete'](c.value); paintUsers(); } };
+  $('userBulk').onclick = e => { const x = e.target.closest('[data-ubulk]'); if (x) bulkUsers(x.dataset.ubulk); };
+  $('resetAll').onclick = () => document.querySelectorAll('[data-reset]').forEach(i => i.checked = true);
+  $('resetNone').onclick = () => document.querySelectorAll('[data-reset]').forEach(i => i.checked = false);
+  $('resetBtn').onclick = resetDataFlow;
+  $('auditFilter').onchange = e => { auditFilter = e.target.value; auditPage = 0; drawAudit(true); };
+  $('auditClear').onclick = clearAudit;
   drawUsers(); auditPage = 0; drawAudit(true); $('auditMore').onclick = () => drawAudit(false);
 }
-async function drawUsers() {
-  try {
-    const us = await loadUsers(), el = $('userList'); if (!el) return; const me = state.profile.id;
-    el.innerHTML = us.map(u => `<div class="user-row${u.active ? '' : ' off'}">${avA(u,'avatar')}<div class="u-main"><b>${esc(u.full_name || u.email)}${u.id === me ? ` <em class="you">${esc(t('you'))}</em>` : ''}</b><small>${esc(u.email)}${u.phone ? ' · ' + esc(u.phone) : ''}</small><small>${esc(t('created'))}: ${esc(fmtDT(u.created_at))}</small></div><span class="pill role-${esc(u.role)}">${esc(roleLabel(u.role))}</span>
+const visibleUsers = () => { const q = userView.q.trim().toLowerCase(); return usersCache.filter(u => (!userView.role || u.role === userView.role) && (!q || [u.full_name, u.email, u.phone].some(v => String(v || '').toLowerCase().includes(q)))); };
+function paintUsers() {
+  const el = $('userList'); if (!el) return; const me = state.profile.id, list = visibleUsers();
+  const pick = new Set(list.filter(u => u.id !== me).map(u => u.id)); userSel.forEach(id => { if (!pick.has(id)) userSel.delete(id); });
+  const st = (n, k) => `<div><b>${n}</b><span>${esc(t(k))}</span></div>`;
+  $('userStats').innerHTML = st(usersCache.length, 'statTotal') + st(usersCache.filter(u => u.active).length, 'statActive') + st(usersCache.filter(u => !u.active).length, 'statDisabled') + st(usersCache.filter(u => u.role === 'admin').length, 'statAdmins');
+  el.innerHTML = list.map(u => `<div class="user-row${u.active ? '' : ' off'}${userSel.has(u.id) ? ' is-sel' : ''}">${u.id === me ? '<span style="width:22px;flex:none"></span>' : selBox(`data-usel value="${esc(u.id)}"${userSel.has(u.id) ? ' checked' : ''}`, t('selectRow'))}${avA(u, 'avatar')}<div class="u-main"><b>${esc(u.full_name || u.email)}${u.id === me ? ` <em class="you">${esc(t('you'))}</em>` : ''}</b><small>${esc(u.email)}${u.phone ? ' · ' + esc(u.phone) : ''}</small><small>${esc(t('created'))}: ${esc(fmtDT(u.created_at))}</small></div><span class="pill role-${esc(u.role)}">${esc(roleLabel(u.role))}</span>
       <label class="switch" title="${esc(t('active'))}"><input type="checkbox" data-uact="active" data-id="${esc(u.id)}"${u.active ? ' checked' : ''}${u.id === me ? ' disabled' : ''}><span></span></label>
-      <div class="row-actions"><button class="icon-sm" data-uact="access" data-id="${esc(u.id)}" aria-label="${esc(t('editAccess'))}"><i class="ph-bold ph-sliders-horizontal"></i></button><button class="icon-sm" data-uact="pw" data-id="${esc(u.id)}" aria-label="${esc(t('resetPassword'))}"><i class="ph-bold ph-key"></i></button><button class="icon-sm" data-uact="pin" data-id="${esc(u.id)}" aria-label="${esc(t('resetPin'))}"><i class="ph-bold ph-password"></i></button>${u.id === me ? '' : `<button class="icon-sm del" data-uact="del" data-id="${esc(u.id)}" aria-label="${esc(t('delete'))}"><i class="ph-bold ph-trash"></i></button>`}</div></div>`).join('');
-    UI.stagger(el, '.user-row');
-  } catch (e) { UI.toast(API.explain(e), 'err'); }
+      <div class="row-actions"><button class="icon-sm" data-uact="edit" data-id="${esc(u.id)}" aria-label="${esc(t('editUser'))}"><i class="ph-bold ph-pencil-simple"></i></button><button class="icon-sm" data-uact="access" data-id="${esc(u.id)}" aria-label="${esc(t('editAccess'))}"><i class="ph-bold ph-sliders-horizontal"></i></button><button class="icon-sm" data-uact="pw" data-id="${esc(u.id)}" aria-label="${esc(t('resetPassword'))}"><i class="ph-bold ph-key"></i></button><button class="icon-sm" data-uact="pin" data-id="${esc(u.id)}" aria-label="${esc(t('resetPin'))}"><i class="ph-bold ph-password"></i></button>${u.id === me ? '' : `<button class="icon-sm del" data-uact="del" data-id="${esc(u.id)}" aria-label="${esc(t('delete'))}"><i class="ph-bold ph-trash"></i></button>`}</div></div>`).join('') || `<div class="empty small"><i class="ph-bold ph-users-three"></i><span>${esc(t('noUsersMatch'))}</span></div>`;
+  const all = $('userSelAll'), n = userSel.size; all.checked = pick.size > 0 && n === pick.size; all.indeterminate = n > 0 && n < pick.size; all.disabled = !pick.size;
+  $('userBulk').hidden = !n; $('userBulkCount').textContent = t('selected', { n });
+}
+async function drawUsers() {
+  try { await loadUsers(); if ($('userList')) { paintUsers(); UI.stagger($('userList'), '.user-row'); } }
+  catch (e) { UI.toast(API.explain(e), 'err'); }
+}
+async function bulkUsers(kind) {
+  const me = state.profile.id, ids = [...userSel].filter(id => id !== me); if (!ids.length) return UI.toast(t('noneSelectable'), 'warn');
+  if (kind === 'delete' && !await UI.confirm({ tone: 'danger', icon: 'user-minus', title: t('bulkDeleteQ', { n: ids.length }), message: t('bulkUsersText'), confirmText: t('delete') })) return;
+  const op = kind === 'delete' ? id => API.callFn({ action: 'delete_user', id }) : id => API.updateProfile(id, { active: kind === 'enable' });
+  let done = 0;
+  const ok = await act({ title: 'pinAccess', reload: false, run: async () => { for (const id of ids) { await op(id); done++; } } });
+  userSel.clear(); await drawUsers();
+  if (ok) UI.toast(t(kind === 'delete' ? 'usersDeleted' : kind === 'enable' ? 'usersEnabled' : 'usersDisabled', { n: done }));
+  else if (done) UI.toast(t('bulkPartial', { n: done, m: ids.length }), 'warn', 4500);
+}
+function openEditUser(u) {
+  const html = `<form class="dialog-form" novalidate><div class="user-head">${avA(u, 'avatar')}<div><b>${esc(u.full_name)}</b><small>${esc(u.email)}</small></div></div><div class="grid2">${fld(t('fullName'), `<input id="eName" maxlength="60" autocomplete="off" value="${esc(u.full_name || '')}">`)}${fld(t('phone'), `<input id="ePhone" type="tel" maxlength="30" autocomplete="off" value="${esc(u.phone || '')}">`)}</div><div class="form-message error" data-msg role="alert"></div></form>`;
+  const h = UI.modal({
+    title: t('editUser'), sub: t('editUserText'), icon: 'pencil-simple', size: 'md', html,
+    actions: [{ label: t('cancel'), kind: 'outline' }, {
+      label: t('save'), icon: 'check', keepOpen: true, onClick: async () => {
+        const q = s => h.body.querySelector(s), name = q('#eName').value.trim(), phone = q('#ePhone').value.trim();
+        if (name.length < 2) { q('[data-msg]').textContent = t('nameRequired'); h.shake(); return false; }
+        const ok = await act({ title: 'pinUserEdit', reload: false, run: () => API.updateProfile(u.id, { full_name: name, phone: phone || null }), ok: t('userUpdated') });
+        if (ok) { h.close(true); await drawUsers(); if (u.id === state.profile.id) { state.profile = await API.profile(u.id); applyPermissions(); } }
+        return false;
+      }
+    }]
+  });
+}
+async function resetDataFlow() {
+  const keys = RESET_ITEMS.filter(k => document.querySelector(`[data-reset="${k}"]`)?.checked);
+  if (!keys.length) return UI.toast(t('resetPick'), 'warn');
+  const word = t('resetWord');
+  const h = UI.modal({
+    tone: 'danger', icon: 'warning', title: t('resetQ'), sub: t('resetWarn', { list: keys.map(k => t('rs_' + k)).join(', ') }), size: 'sm',
+    html: `<label class="confirm-word">${esc(t('resetType', { word }))}<input id="resetWordIn" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><div class="form-message error" data-msg role="alert"></div>`,
+    actions: [{ label: t('cancel'), kind: 'outline', value: false }, {
+      label: t('resetBtn'), kind: 'danger', icon: 'trash', keepOpen: true, onClick: async hh => {
+        if (hh.body.querySelector('#resetWordIn').value.trim().toUpperCase() !== word.toUpperCase()) { hh.body.querySelector('[data-msg]').textContent = t('resetWrong'); hh.shake(); return false; }
+        hh.close(true); return false;
+      }
+    }]
+  });
+  if (await h.result !== true) return;
+  const ok = await act({ title: 'pinResetData', message: 'pinResetDataText', run: async () => { for (const k of keys) await API.resetGroup(k); } });
+  if (ok) { document.querySelectorAll('[data-reset]').forEach(i => i.checked = false); Object.values(SEL).forEach(x => x.clear()); syncSel(); UI.success(t('resetDone')); auditPage = 0; drawAudit(true); }
+}
+async function clearAudit() {
+  if (!await UI.confirm({ tone: 'danger', icon: 'broom', title: t('clearAuditQ'), message: t('clearAuditText'), confirmText: t('clearAudit') })) return;
+  if (await act({ title: 'pinDelete', message: 'pinDeleteText', reload: false, run: () => API.resetGroup('audit'), ok: t('auditCleared') })) { auditPage = 0; drawAudit(true); }
 }
 function auditLine(a) {
   const d = a.detail || {}; let what = '';
@@ -629,13 +742,14 @@ function auditLine(a) {
     case 'livestock_valuations': what = `${money(d.old_value)} → ${money(d.new_value)}`; break;
     case 'app_settings': what = `${d.currency} · ${money(d.opening_capital)}`; break;
     case 'profiles': case 'users': what = d.email || d.full_name || ''; break;
+    case 'audit_log': what = d.removed != null ? String(d.removed) : ''; break;
   }
-  return { title: a.user_name || '—', sub: `${tn('audit', a.action)} · ${tn('ent', a.entity)}${what ? ' · ' + what : ''}`, icon: { INSERT: 'plus-circle', UPDATE: 'pencil-simple', DELETE: 'trash', CREATE_USER: 'user-plus', DELETE_USER: 'user-minus', RESET_PASSWORD: 'key' }[a.action] || 'dot-outline', tone: a.action.includes('DELETE') ? 'neg' : a.action.includes('INSERT') || a.action === 'CREATE_USER' ? 'pos' : '' };
+  return { title: a.user_name || '—', sub: `${tn('audit', a.action)} · ${tn('ent', a.entity)}${what ? ' · ' + what : ''}`, icon: { INSERT: 'plus-circle', UPDATE: 'pencil-simple', DELETE: 'trash', CREATE_USER: 'user-plus', DELETE_USER: 'user-minus', RESET_PASSWORD: 'key', CLEAR_AUDIT: 'broom' }[a.action] || 'dot-outline', tone: a.action.includes('DELETE') ? 'neg' : a.action.includes('INSERT') || a.action === 'CREATE_USER' ? 'pos' : '' };
 }
 async function drawAudit(first) {
   const el = $('auditList'), more = $('auditMore'); if (!el) return;
   try {
-    const rows = await API.audit(30, auditPage * 30); auditPage++;
+    const rows = await API.audit(30, auditPage * 30, auditFilter); auditPage++;
     const html = rows.map(a => { const l = auditLine(a); return `<div class="audit-item"><i class="ph-bold ph-${l.icon} ${l.tone}"></i><div><b>${esc(l.title)}</b><small>${esc(l.sub)}</small></div><time>${esc(fmtDT(a.created_at))}</time></div>`; }).join('');
     if (first) el.innerHTML = html || `<div class="empty small"><i class="ph-bold ph-clock-counter-clockwise"></i><span>${esc(t('noAudit'))}</span></div>`; else el.insertAdjacentHTML('beforeend', html);
     more.hidden = rows.length < 30;
@@ -693,6 +807,7 @@ function openResetPassword(u) {
 }
 async function userAction(kind, id, target) {
   const u = usersCache.find(x => x.id === id); if (!u) return;
+  if (kind === 'edit') return openEditUser(u);
   if (kind === 'access') return openUserForm(u);
   if (kind === 'pw') return openResetPassword(u);
   if (kind === 'pin') { if (await UI.confirm({ title: t('resetPin'), message: t('resetPinQ', { name: u.full_name || u.email }), icon: 'password' })) await act({ title: 'pinAccess', reload: false, run: () => API.resetPin(u.id), ok: t('pinReset') }); return; }
@@ -718,7 +833,7 @@ async function doLogout() {
   UI.busy(true, t('signingOut')); stopIdle(); appLive = false;
   await API.signOut(); sessionStorage.clear(); resetState(); UI.busy(false); UI.closeAll(); UI.toast(t('signedOut'), 'info'); viewLogin();
 }
-function resetState() { Object.assign(state, { animals: [], transactions: [], capital: [], profile: null, openingCapital: 0 }); usersCache = []; }
+function resetState() { Object.assign(state, { animals: [], transactions: [], capital: [], profile: null, openingCapital: 0 }); usersCache = []; Object.values(SEL).forEach(x => x.clear()); userSel.clear(); $('bulkBar').hidden = true; }
 
 /* =============== auth screens =============== */
 let authRerender = null;
@@ -839,9 +954,16 @@ function wireEvents() {
     const a = e.target.closest('[data-act]');
     if (a) { const { act: ac, kind, id } = a.dataset; if (kind === 'animal') ac === 'edit' ? openEditAnimal(id) : deleteAnimal(id); else if (kind === 'cap') deleteCap(id); else ac === 'edit' ? openEditTx(id) : deleteTx(id); return; }
     const u = e.target.closest('button[data-uact]'); if (u) { userAction(u.dataset.uact, u.dataset.id, u); return; }
+    if (e.target.closest('.sel-col')) return;
     const row = e.target.closest('#animalsTable tr[data-id], #recentAnimals .mini-item[data-id]'); if (row) openProfile(row.dataset.id);
   });
-  document.addEventListener('change', e => { const c = e.target.closest('input[data-uact=active]'); if (c) userAction('active', c.dataset.id, c); });
+  document.addEventListener('change', e => {
+    const c = e.target.closest('input[data-uact=active]'); if (c) { userAction('active', c.dataset.id, c); return; }
+    const r = e.target.closest('input[data-sel]'); if (r) { SEL[r.dataset.sel][r.checked ? 'add' : 'delete'](r.value); syncSel(); return; }
+    const a = e.target.closest('input[data-selall]'); if (a) { const k = a.dataset.selall; $(SELCFG[k].body).querySelectorAll('input[data-sel]').forEach(b => SEL[k][a.checked ? 'add' : 'delete'](b.value)); syncSel(); }
+  });
+  $('bulkClear').onclick = () => { const k = PAGE_KIND[currentPage]; if (k) { SEL[k].clear(); syncSel(); } };
+  $('bulkDelete').onclick = () => { const k = PAGE_KIND[currentPage]; if (k) bulkDelete(k); };
   wireForms();
 }
 async function boot() {

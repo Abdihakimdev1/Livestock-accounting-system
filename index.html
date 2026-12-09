@@ -72,12 +72,12 @@
 <section id="animals" class="page"><section class="panel">
   <div class="panel-head"><div><h2 data-i18n="animals">Animals</h2><p data-i18n="animalsText">Use one ID for an individual animal or a group with the same price.</p></div>
     <div class="actions"><select id="placeFilter" class="filter" aria-label="Bought from"></select><select id="statusFilter" class="filter" aria-label="Status"></select><input id="animalSearch" class="search" data-i18n-ph="searchAnimal" placeholder="Search Animal ID..."><button class="outline" id="birthBtn" type="button"><i class="ph-bold ph-baby"></i><span data-i18n="recordBirth">Record birth</span></button><button class="primary" id="addAnimalBtn2" type="button"><i class="ph-bold ph-plus"></i><span data-i18n="addAnimal">Add Animal</span></button></div></div>
-  <div class="table-wrap"><table><thead><tr><th data-i18n="animalId">Animal ID</th><th data-i18n="type">Type</th><th data-i18n="gender">Gender</th><th data-i18n="qty">Qty</th><th data-i18n="boughtFrom">Bought from</th><th data-i18n="date">Date</th><th data-i18n="purchase">Purchase</th><th data-i18n="currentValue">Current Value</th><th data-i18n="status">Status</th><th data-i18n="actions">Manage</th></tr></thead><tbody id="animalsTable"></tbody></table></div>
+  <div class="table-wrap"><table><thead><tr><th class="sel-col"><label class="sel-box"><input type="checkbox" data-selall="animal" aria-label="Select all"><span><i class="ph-bold ph-check"></i></span></label></th><th data-i18n="animalId">Animal ID</th><th data-i18n="type">Type</th><th data-i18n="gender">Gender</th><th data-i18n="qty">Qty</th><th data-i18n="boughtFrom">Bought from</th><th data-i18n="date">Date</th><th data-i18n="purchase">Purchase</th><th data-i18n="currentValue">Current Value</th><th data-i18n="status">Status</th><th data-i18n="actions">Manage</th></tr></thead><tbody id="animalsTable"></tbody></table></div>
 </section></section>
 
 <section id="transactions" class="page"><section class="panel">
   <div class="panel-head"><div><h2 data-i18n="transactions">Transactions</h2><p data-i18n="transactionsText">Every purchase, sale, birth, death and transfer.</p></div><div class="actions"><select id="txTypeFilter" class="filter" aria-label="Type"></select></div></div>
-  <div class="table-wrap"><table><thead><tr><th data-i18n="date">Date</th><th data-i18n="type">Type</th><th data-i18n="reference">Reference</th><th data-i18n="qty">Qty</th><th data-i18n="amount">Amount</th><th data-i18n="place">Place</th><th data-i18n="by">By</th><th data-i18n="note">Note</th><th data-i18n="actions">Manage</th></tr></thead><tbody id="transactionsTable"></tbody></table></div>
+  <div class="table-wrap"><table><thead><tr><th class="sel-col"><label class="sel-box"><input type="checkbox" data-selall="tx" aria-label="Select all"><span><i class="ph-bold ph-check"></i></span></label></th><th data-i18n="date">Date</th><th data-i18n="type">Type</th><th data-i18n="reference">Reference</th><th data-i18n="qty">Qty</th><th data-i18n="amount">Amount</th><th data-i18n="place">Place</th><th data-i18n="by">By</th><th data-i18n="note">Note</th><th data-i18n="actions">Manage</th></tr></thead><tbody id="transactionsTable"></tbody></table></div>
 </section></section>
 
 <section id="expenses" class="page">
@@ -92,7 +92,7 @@
       <form id="expenseForm" novalidate><label><span data-i18n="category">Category</span><select id="expenseCategory"></select></label><label><span data-i18n="amount">Amount</span><input id="expenseAmount" type="number" inputmode="decimal" min="0" step="0.01" required></label><label><span data-i18n="date">Date</span><input id="expenseDate" type="date" required></label><label><span data-i18n="note">Note</span><input id="expenseNote" maxlength="200" data-i18n-ph="optionalNote" placeholder="Optional note"></label><button class="primary" type="submit"><i class="ph-bold ph-floppy-disk"></i><span data-i18n="saveExpense">Save Expense</span></button><div id="expenseFormMessage" class="form-message" role="status"></div></form></section>
     <section class="panel"><div class="panel-head"><div><h2 data-i18n="expenseBreakdown">Expense Breakdown</h2><p data-i18n="expenseBreakdownText">Where your money is going.</p></div></div><div id="expenseBreakdown"></div></section>
   </div>
-  <section class="panel expense-table-panel"><div class="panel-head"><div><h2 data-i18n="expenseHistory">Expense History</h2><p data-i18n="expenseHistoryText">Every cost recorded in the system.</p></div></div><div class="table-wrap"><table><thead><tr><th data-i18n="date">Date</th><th data-i18n="category">Category</th><th data-i18n="amount">Amount</th><th data-i18n="by">By</th><th data-i18n="note">Note</th><th data-i18n="actions">Manage</th></tr></thead><tbody id="expensesTable"></tbody></table></div></section>
+  <section class="panel expense-table-panel"><div class="panel-head"><div><h2 data-i18n="expenseHistory">Expense History</h2><p data-i18n="expenseHistoryText">Every cost recorded in the system.</p></div></div><div class="table-wrap"><table><thead><tr><th class="sel-col"><label class="sel-box"><input type="checkbox" data-selall="expense" aria-label="Select all"><span><i class="ph-bold ph-check"></i></span></label></th><th data-i18n="date">Date</th><th data-i18n="category">Category</th><th data-i18n="amount">Amount</th><th data-i18n="by">By</th><th data-i18n="note">Note</th><th data-i18n="actions">Manage</th></tr></thead><tbody id="expensesTable"></tbody></table></div></section>
 </section>
 
 <section id="capital" class="page">
@@ -108,7 +108,7 @@
     <section class="panel form-panel" id="capMoveFormPanel"><h2 data-i18n="capitalMovement">Capital movement</h2><p data-i18n="capitalMovementText">Add or withdraw capital, or record a loan.</p>
       <form id="capMoveForm" novalidate><label><span data-i18n="type">Type</span><select id="capType"></select></label><label><span data-i18n="amount">Amount</span><input id="capAmount" type="number" inputmode="decimal" min="0" step="0.01" required></label><label><span data-i18n="date">Date</span><input id="capDate" type="date" required></label><label><span data-i18n="note">Note</span><input id="capNote" maxlength="200" data-i18n-ph="optionalNote" placeholder="Optional note"></label><button class="primary" type="submit"><i class="ph-bold ph-plus"></i><span data-i18n="addMovement">Add movement</span></button><div id="capMoveMessage" class="form-message" role="status"></div></form></section>
   </div>
-  <section class="panel expense-table-panel"><div class="panel-head"><div><h2 data-i18n="capitalHistory">Capital history</h2><p data-i18n="capitalHistoryText">Capital added, withdrawn and loans.</p></div></div><div class="table-wrap"><table><thead><tr><th data-i18n="date">Date</th><th data-i18n="type">Type</th><th data-i18n="amount">Amount</th><th data-i18n="by">By</th><th data-i18n="note">Note</th><th data-i18n="actions">Manage</th></tr></thead><tbody id="capTable"></tbody></table></div></section>
+  <section class="panel expense-table-panel"><div class="panel-head"><div><h2 data-i18n="capitalHistory">Capital history</h2><p data-i18n="capitalHistoryText">Capital added, withdrawn and loans.</p></div></div><div class="table-wrap"><table><thead><tr><th class="sel-col"><label class="sel-box"><input type="checkbox" data-selall="cap" aria-label="Select all"><span><i class="ph-bold ph-check"></i></span></label></th><th data-i18n="date">Date</th><th data-i18n="type">Type</th><th data-i18n="amount">Amount</th><th data-i18n="by">By</th><th data-i18n="note">Note</th><th data-i18n="actions">Manage</th></tr></thead><tbody id="capTable"></tbody></table></div></section>
 </section>
 
 <section id="reports" class="page">
@@ -137,6 +137,7 @@
 </main>
 
 <nav class="tabbar" id="tabbar" aria-label="Main">
+  <div class="side-brand"><img src="assets/icons/icon.svg" alt="" width="40" height="40"><div><b data-i18n="appName">Livestock Accounting</b><small>v3.3</small></div></div>
   <button class="nav-item active" data-page="dashboard" type="button"><i class="ph-fill ph-squares-four"></i><span data-i18n="tabDashboard">Dashboard</span></button>
   <button class="nav-item" data-page="animals" type="button"><i class="ph-fill ph-cow"></i><span data-i18n="tabAnimals">Animals</span></button>
   <button class="nav-item" data-page="transactions" type="button"><i class="ph-fill ph-arrows-left-right"></i><span data-i18n="tabTransactions">Activity</span></button>
@@ -148,6 +149,7 @@
 </div>
 
 <datalist id="placeList"></datalist>
+<div id="bulkBar" class="bulk-bar" hidden><span id="bulkCount"></span><button type="button" class="outline" id="bulkClear"></button><button type="button" class="danger-solid" id="bulkDelete"><i class="ph-bold ph-trash"></i><span></span></button></div>
 <div id="layer" class="layer" aria-live="polite"></div>
 <div id="busy" class="busy" hidden><div class="busy-card"><span class="spinner big"></span><p id="busyText"></p></div></div>
 
